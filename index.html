@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reply Coach</title>
+<meta name="description" content="A mobile reply coach for following up with bank insurance and investment leads. Describe the situation or paste the customer's reply, and Claude drafts two or three natural, non-salesy WhatsApp messages with a suggested next step, which you can refine in one tap, or paste your own draft to have it checked against a five-point guideline checklist and improved. Keeps a running thread per lead, like a personal message assistant.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b5d4b">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet second brain at the branch desk — warm, exact, never salesy
+   IDEA: a WhatsApp-like thread per lead; the coach's drafts arrive as cards you tap to send
+   PICTURE: the thread + compose box is the whole first screen
+   COLOUR/TYPE: deep bank green, white, one red-orange accent; Hind for Hindi + English
+   LAYOUT: lead strip on top, thread, sticky composer; one column, phone first */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f2,#0f1513);--card:light-dark(#fff,#18211e);--ink:light-dark(#16201c,#e7eeea);--mute:light-dark(#5b6a63,#9bb0a6);--line:light-dark(#dde4e0,#2a3631);--g:light-dark(#0b5d4b,#3fbf98);--gs:light-dark(#e3f1ec,#173a30);--me:light-dark(#dcf3e6,#1d3b31);--acc:#e2552d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Hind,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:760px;margin:0 auto;padding:0 14px}
+.btn{border:0;border-radius:10px;padding:9px 14px;min-height:44px;font-weight:600;cursor:pointer;background:var(--g);color:#fff}
+.btn.alt{background:none;color:var(--g);border:1.5px solid var(--g)}
+.btn:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.muted{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--g);color:#fff}
+header .wrap{display:flex;align-items:center;gap:10px;padding-top:12px;padding-bottom:12px}
+header h1{font-size:22px;margin:0;flex:1;line-height:1.1}
+header select{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:10px;padding:8px 10px;min-height:44px;max-width:52vw}
+header select option{color:#16201c}
+.icon{background:rgba(255,255,255,.15);border:0;color:#fff;border-radius:10px;min-width:44px;min-height:44px;font-size:20px;cursor:pointer}
+.lead{background:var(--card);border-bottom:1px solid var(--line)}
+.lead .wrap{padding-top:10px;padding-bottom:10px}
+.lead summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:8px}
+.lead summary span{color:var(--mute);font-weight:400;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}
+.f{font-size:13px;color:var(--mute);font-weight:600}
+.f input,.f select,.f textarea{display:block;width:100%;margin-top:3px;padding:9px 11px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-height:44px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+</style>
+<header><div class="wrap">
+  <h1>Reply Coach</h1>
+  <select id="leadSel" aria-label="Choose lead"></select>
+  <button class="icon" id="gearBtn" aria-label="Settings" title="Settings">⚙</button>
+  <button class="icon" id="rulesBtn" aria-label="Guidelines" title="Guidelines">?</button>
+  <button class="icon" id="newLead" aria-label="New lead" title="New lead">+</button>
+</div></header>
+
+<section class="lead"><div class="wrap">
+<details id="leadBox">
+  <summary><b id="leadTitle">Lead details</b><span id="leadSum"></span></summary>
+  <div class="grid">
+    <label class="f">Name / how you address<input id="lName" placeholder="Priya Ma'am"></label>
+    <label class="f">Mobile<input id="lPhone" inputmode="numeric" placeholder="98xxxxxxxx"></label>
+    <label class="f">Product / interest<input id="lProd" placeholder="SBI Life / Health / SIP / Car loan"></label>
+    <label class="f">Relationship<select id="lRel"><option>Existing bank customer</option><option>New walk-in</option><option>Referred by someone</option><option>DSE / dealer lead</option><option>Known personally</option></select></label>
+    <label class="f">Reply language<select id="lLang"><option>English</option><option>Hinglish (Roman Hindi)</option><option>Hindi (Devanagari)</option></select></label>
+    <label class="f">Stage<select id="lStage"><option>First contact</option><option>Interested, discussing</option><option>Meeting to fix</option><option>Documents / KYC pending</option><option>Thinking / delaying</option><option>Gone quiet</option><option>Closed — after sale</option></select></label>
+  </div>
+  <label class="f" style="display:block;margin-top:8px">Background notes (anything useful: family, income, what they said earlier)<textarea id="lNote" rows="2" placeholder="Teacher, husband in army, FD of 5L maturing Jan, asked about child plan"></textarea></label>
+  <div class="row"><button class="btn alt" id="delLead">Delete this lead</button></div>
+</details>
+</div></section>
+
+<style>
+main{padding:14px 0 230px}
+.msg{max-width:88%;padding:9px 12px;border-radius:14px;margin:6px 0;white-space:pre-wrap;position:relative}
+.msg small{display:block;font-size:12px;color:var(--mute);margin-bottom:2px;font-weight:600}
+.them{background:var(--card);border:1px solid var(--line);border-top-left-radius:4px}
+.you{background:var(--me);margin-left:auto;border-top-right-radius:4px}
+.sit{background:none;border:1px dashed var(--line);color:var(--mute);font-size:14.5px;margin:8px auto;text-align:center;max-width:94%}
+.x{position:absolute;top:2px;right:6px;border:0;background:none;color:var(--mute);cursor:pointer;font-size:14px;padding:4px}
+.coach{background:var(--card);border:2px solid var(--g);border-radius:16px;margin:12px 0;overflow:hidden}
+.coach .read{background:var(--gs);padding:10px 14px;font-size:15px}
+.coach .read b{color:var(--g)}
+.opt{padding:12px 14px;border-top:1px solid var(--line)}
+.opt .lab{font-weight:700;color:var(--g);font-size:14px}
+.opt .txt{white-space:pre-wrap;font-size:16.5px;margin:4px 0}
+.opt .why{font-size:13.5px;color:var(--mute)}
+.opt .row{margin-top:8px}
+.next{padding:10px 14px;border-top:1px solid var(--line);font-size:14.5px}
+.next .stamp{border:2px solid var(--acc);color:var(--acc);border-radius:8px;padding:1px 8px;font-weight:700;display:inline-block;transform:rotate(-2deg);margin-right:6px}
+.empty{text-align:center;padding:34px 10px;color:var(--mute)}
+.empty h2{color:var(--ink);font-size:24px;margin:0 0 6px;line-height:1.2}
+.ex{display:grid;gap:8px;margin-top:14px;text-align:left}
+.ex button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;cursor:pointer;text-align:left;min-height:44px}
+.dots{display:inline-block;animation:p 1s infinite}@keyframes p{50%{opacity:.3}}
+</style>
+<main class="wrap" id="thread"></main>
+
+<style>
+.comp{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.tab{flex:none;border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;min-height:38px;cursor:pointer;font-size:14.5px}
+.tab.on{background:var(--g);color:#fff;border-color:var(--g)}
+.inrow{display:flex;gap:6px;align-items:flex-end}
+.inrow textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:16px;background:var(--bg);min-height:46px;max-height:140px}
+.mic{min-width:46px;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:18px}
+.mic.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.quick{display:flex;gap:6px;overflow-x:auto;padding-top:6px}
+.quick button{flex:none;border:1px dashed var(--g);color:var(--g);background:none;border-radius:999px;padding:5px 11px;min-height:36px;cursor:pointer;font-size:14px}
+.err{color:var(--acc);font-size:14px;padding-top:4px}
+#moments{padding:0 0 6px}#moments button{border-style:solid;border-color:var(--line);color:var(--ink)}
+.draft{background:var(--card);border:1.5px dashed var(--g);margin-left:auto;border-top-right-radius:4px}
+.warn{font-size:13px;color:var(--acc);margin-top:4px}
+.chk{list-style:none;margin:0;padding:6px 14px 10px}
+.chk li{padding:6px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:26px minmax(0,1fr);gap:6px;font-size:15px}
+.chk li:last-child{border:0}.chk .ok{color:var(--g);font-weight:700}.chk .no{color:var(--acc);font-weight:700}
+.chk small{display:block;color:var(--mute);font-size:13.5px}
+.score{font-size:28px;font-weight:700;color:var(--g);line-height:1}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20;padding:16px;overflow:auto}
+.sheet.on{display:block}
+.sheet .in{background:var(--card);max-width:620px;margin:20px auto;border-radius:16px;padding:18px 18px 22px}
+.sheet h2{margin:0 0 6px;font-size:24px;line-height:1.15}.sheet h3{margin:16px 0 6px;font-size:16px;color:var(--g)}
+.sheet ol,.sheet ul{margin:0;padding-left:20px}.sheet li{margin:4px 0}
+.formula{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.formula div{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font-size:14px}
+.formula div:first-child{border-color:var(--g);background:var(--gs)}
+.formula b{display:block;font-size:15px}
+</style>
+<div class="comp"><div class="wrap">
+  <div class="tabs" id="kind" role="tablist">
+    <button class="tab on" data-k="them">They replied</button>
+    <button class="tab" data-k="sit">Situation</button>
+    <button class="tab" data-k="you">I sent</button>
+    <button class="tab" data-k="chk">Check my draft</button>
+  </div>
+  <div class="quick" id="moments" hidden></div>
+  <div class="inrow">
+    <textarea id="inp" rows="1" placeholder="Paste or type what the customer said…"></textarea>
+    <button class="mic" id="mic" hidden aria-label="Speak">🎙</button>
+    <button class="btn" id="go">Suggest</button>
+  </div>
+  <div class="quick" id="quick" hidden></div>
+  <div class="err" id="err"></div>
+</div></div>
+
+<div class="sheet" id="settings" role="dialog" aria-modal="true" aria-label="Settings"><div class="in">
+ <h2>Settings</h2>
+ <p class="muted">Enter the app PIN set as APP_KEY in your Apps Script. It stays on this phone only.</p>
+ <label class="f">App PIN<input id="pinIn" type="password" autocomplete="off"></label>
+ <p class="muted" style="font-size:13px">Leads are saved on this phone only. Clearing browser data removes them.</p>
+ <div class="row"><button class="btn" id="setClose">Save</button></div>
+</div></div>
+<div class="sheet" id="rules" role="dialog" aria-modal="true" aria-label="Guidelines"><div class="in">
+ <h2>Talk like the warm, capable banker next door</h2>
+ <p class="muted">Every message: care first, one life benefit, one easy next step.</p>
+ <div class="formula"><div><b>1. Care</b>Respond to them and what they said</div><div><b>2. One life benefit</b>Their goal, not features</div><div><b>3. Easy next step</b>A set time, easy to change</div></div>
+ <h3>Ten rules</h3>
+ <ol><li>Warmth first, competence second.</li><li>Talk like you already know them; no introductions.</li><li>Simple words, 1–3 short sentences.</li><li>Slightly warm, never gushing.</li><li>Specific to this person: their words, family, goal.</li><li>Always a reason to write; never "just checking in".</li><li>One benefit, framed around their life.</li><li>End with one easy next step.</li><li>Person before sale: illness or trouble means only care.</li><li>Honest: no guaranteed returns, claims or sanction; [__] for unchecked figures.</li></ol>
+ <h3>Before you hit send</h3>
+ <ul><li>Sounds like someone who knows me, not a bank?</li><li>Responds to what I said or my life?</li><li>At most one benefit, about my life?</li><li>One easy next step I can say yes to?</li><li>Every figure and promise true?</li></ul>
+ <h3>Avoid</h3>
+ <p>"Just checking in", "Following up", "Please revert", "Kindly", "Dear valued customer", "Hurry", "Guaranteed", "100% safe", "Best plan in market", "!!!", signing off with name and bank.</p>
+ <div class="row"><button class="btn" id="rulesClose">Close</button></div>
+</div></div>
+
+<script src="js/config.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='replycoach1';
+let S={leads:[],cur:null,me:''};
+try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&Array.isArray(v.leads))S=v}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const newLead=()=>({id:uid(),name:'',phone:'',prod:'',rel:'Existing bank customer',lang:'English',stage:'First contact',note:'',items:[]});
+if(!S.leads.length){S.leads.push(newLead());S.cur=S.leads[0].id}
+const L=()=>S.leads.find(l=>l.id===S.cur)||S.leads[0];
+let kind='them',busy=false,sample=null,ctrl=null;
+
+const PH={chk:'Paste the message you plan to send — I\'ll check it against the guidelines…',them:'Paste or type what the customer said…',sit:'Describe the situation — e.g. "call not reachable, want to meet tomorrow evening"',you:'Paste the message you already sent…'};
+const MOMENTS=[
+ ['First contact','First contact with this lead — start from their life, not the product.'],
+ ['Call not reachable','Called, not reachable. I want to meet them soon, at their convenience.'],
+ ['After sharing quote','I shared the quote / illustration. Follow up with one point and one question.'],
+ ['No reply 3–4 days','No reply for 3–4 days after my last message. Bring something new.'],
+ ['"Will think / ask at home"','They said they will think or ask at home. Find the doubt, include the spouse.'],
+ ['Personal situation','They have a personal situation (illness / family). Only care, one soft movable time.'],
+ ['Day before meeting','Meeting is tomorrow. Ask about them, then confirm the time.'],
+ ['After the sale','Policy issued / SIP started. Thank, ask to check nominee, ask for one referral.'],
+ ['Going quiet (3+ tries)','No reply after 3+ tries. Close kindly and leave the door open.']];
+const AVOID=[[/just checking|checking in/i,'"Just checking in" — give a reason instead'],[/following up|follow up on/i,'"Following up" — say why you thought of them'],[/revert/i,'"Revert" — sounds like an office memo'],[/\bkindly\b/i,'"Kindly" — too formal'],[/dear (valued )?customer/i,'"Dear customer" — use their name'],[/guarante|100%|sure[- ]shot|assured return/i,'Promise words — never guarantee returns or claims'],[/hurry|last date|limited (time|offer)|don'?t miss/i,'Pressure words — no fake urgency'],[/best (plan|offer|product)|amazing|attractive/i,'Hype words — keep it plain'],[/!{2,}/,'Multiple "!" — calm it down'],[/i am [a-z]+ from|this is [a-z]+ from|this is regarding/i,'Introducing yourself — they already know you']];
+function copyTo(t,b){try{navigator.clipboard.writeText(t).then(()=>{b.textContent='Copied ✓'},()=>{b.textContent='Select & copy'})}catch(e){b.textContent='Select & copy'}}
+function lint(t){const out=AVOID.filter(([re])=>re.test(t)).map(([,m])=>m);const s=(t.match(/[.?!।]+(\s|$)/g)||[]).length;if(s>4)out.push('Long — keep it to 1–3 sentences');return out}
+const QUICK=['More familiar','More human','Add one benefit','Propose a specific time','Shorter','Warmer','More direct','In Hindi','In Hinglish','Without pushing','Add a soft close'];
+const FIELDS={lName:'name',lPhone:'phone',lProd:'prod',lRel:'rel',lLang:'lang',lStage:'stage',lNote:'note'};
+
+/* ---------- RENDER ---------- */
+function renderLeads(){
+  $('#leadSel').innerHTML=S.leads.map(l=>`<option value="${esc(l.id)}"${l.id===S.cur?' selected':''}>${esc(l.name||'New lead')}</option>`).join('');
+  const l=L();
+  for(const[id,k] of Object.entries(FIELDS))$('#'+id).value=l[k]||'';
+  $('#leadTitle').textContent=l.name||'Lead details';
+  $('#leadSum').textContent=[l.prod,l.stage,l.lang].filter(Boolean).join(' · ');
+  if(!l.name&&!l.items.length)$('#leadBox').open=true;
+}
+function waLink(text){const p=(L().phone||'').replace(/\D/g,'').slice(-10);return 'https://wa.me/'+(p.length===10?'91'+p:'')+'?text='+encodeURIComponent(text)}
+function renderThread(){
+  const l=L();
+  if(!l.items.length){
+    $('#thread').innerHTML=`<div class="empty"><h2>What happened with this lead?</h2>
+     <p>Paste their reply or describe the situation. You'll get 2–3 ready messages in your voice, and the best next step.</p>
+     <div class="ex">
+      <button data-ex="sit|Call not reachable. I want to meet her tomorrow evening.">“Call not reachable, want to meet tomorrow evening”</button>
+      <button data-ex="them|My kid is sick. I will inform if I can meet on Saturday.">“My kid is sick, will inform if I can meet Saturday”</button>
+      <button data-ex="them|Abhi paisa nahi hai, baad me dekhenge.">“Abhi paisa nahi hai, baad me dekhenge”</button>
+      <button data-ex="sit|Gave health insurance quote 10 days ago, seen on WhatsApp but no reply.">“Quote seen 10 days ago, no reply”</button>
+     </div><p class="muted" style="font-size:13px;margin-top:14px">Examples only — tap one to try.</p></div>`;
+    return;
+  }
+  $('#thread').innerHTML=l.items.map((it,i)=>{
+    if(it.t==='coach')return coachCard(it,i);
+    if(it.t==='check')return checkCard(it,i);
+    const lab={them:L().name||'Customer',you:'You',sit:'Situation',draft:'My draft'}[it.t];
+    return `<div class="msg ${it.t}"><small>${esc(lab)}</small>${esc(it.text)}<button class="x" data-del="${i}" aria-label="Remove">✕</button></div>`;
+  }).join('')+(busy?`<div class="coach"><div class="read">Thinking<span class="dots">…</span> <span id="live" class="muted"></span></div></div>`:'');
+  scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
+}
+function coachCard(c,i){
+  const last=i===L().items.length-1;
+  return `<div class="coach">
+   ${c.read?`<div class="read"><b>Reading:</b> ${esc(c.read)}</div>`:''}
+   ${(c.options||[]).map((o,j)=>`<div class="opt"><div class="lab">${esc(o.label)}</div><div class="txt">${esc(o.text)}</div>${o.why?`<div class="why">${esc(o.why)}</div>`:''}${lint(o.text).map(w=>`<div class="warn">⚠ ${esc(w)}</div>`).join('')}
+     <div class="row"><button class="btn" data-use="${i}:${j}">Use this</button><button class="btn alt" data-copy="${i}:${j}">Copy</button><a class="btn alt" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="${esc(waLink(o.text))}">WhatsApp</a></div></div>`).join('')}
+   ${c.next?`<div class="next"><span class="stamp">Next</span>${esc(c.next)}</div>`:''}
+   ${c.avoid?`<div class="next muted">Avoid: ${esc(c.avoid)}</div>`:''}
+   ${last?'':''}</div>`;
+}
+function checkCard(c,i){
+  return `<div class="coach">
+   <div class="read" style="display:flex;gap:12px;align-items:center"><span class="score">${esc(c.score)}/5</span><span>${esc(c.verdict)}</span></div>
+   <ul class="chk">${(c.checks||[]).map(k=>`<li><span class="${k.pass?'ok':'no'}">${k.pass?'✓':'✗'}</span><span>${esc(k.q)}${k.note?`<small>${esc(k.note)}</small>`:''}</span></li>`).join('')}
+   ${(c.local||[]).map(w=>`<li><span class="no">⚠</span><span>${esc(w)}</span></li>`).join('')}</ul>
+   ${c.better?`<div class="opt"><div class="lab">Better version</div><div class="txt">${esc(c.better)}</div>${c.why?`<div class="why">${esc(c.why)}</div>`:''}
+     <div class="row"><button class="btn" data-usec="${i}">Use this</button><button class="btn alt" data-copyc="${i}">Copy</button><a class="btn alt" style="text-decoration:none;display:inline-flex;align-items:center" target="_blank" rel="noopener" href="${esc(waLink(c.better))}">WhatsApp</a></div></div>`:''}
+  </div>`;
+}
+function renderAll(){renderLeads();renderThread();$('#quick').hidden=!L().items.some(x=>x.t==='coach')}
+function setKind(k){kind=k;document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.k===k));inp.placeholder=PH[k];$('#go').textContent=k==='you'?'Add':k==='chk'?'Check':'Suggest';$('#moments').hidden=k!=='sit'}
+
+/* ---------- PROMPT ---------- */
+function buildPrompt(refine,mode){
+  const l=L(), today=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const hist=l.items.slice(-16).map(it=>{
+    if(it.t==='coach')return `[Coach suggested earlier: ${(it.options||[]).map(o=>o.text).join(' || ')}]`;
+    if(it.t==='check')return `[Coach checked a draft and suggested: ${it.better||''}]`;
+    return ({them:'CUSTOMER SAID: ',you:'BANKER SENT: ',sit:'SITUATION: ',draft:'BANKER DRAFT (not sent yet): '})[it.t]+it.text}).join('\n');
+  return `You are a follow-up coach for a bank branch manager in Ramgarh, Jharkhand, India (Jharkhand Gramin Bank). He follows up leads for SBI Life, SBI General (health/motor), SBI Mutual Fund (SIP/lumpsum) and bank loans, by WhatsApp, calls and meetings. He wants messages that are warm and human but still move the sale forward — never generic marketing.
+
+TONE — "the warm, capable banker next door". Every message must feel written by hand to this one person:
+1. WARMTH FIRST, COMPETENCE SECOND. Open by responding to them as a person (their words, their situation, their family). Then show you are on top of things (a specific detail, a ready quote, a fixed time).
+2. SIMPLE WORDS, SHORT SENTENCES. Read-aloud easy, like talking across the counter. 1–3 sentences, rarely 4. No jargon, no corporate phrases.
+3. SLIGHTLY WARM, NEVER GUSHING. Polite, kind, a little personal. No "Dear valued customer", no exclamation marks in a row, no hype words (amazing, best offer, hurry, limited).
+4. SPECIFIC TO THEM. Use their name/address form, refer back to what they actually said or need, mention their goal (child's future, family safety, FD money, vehicle renewal).
+5. NO "just checking in / following up / hope this finds you well". Instead give a reason: "I thought of you when…", "As you mentioned…", "I've kept the quote ready…".
+6. MARKETING WITH A HUMAN FACE. When the moment allows, weave in ONE benefit framed around their life (not product features): e.g. "so your daughter's studies are covered whatever happens", "starting before your birthday keeps the premium at the lower age rate", "your car stays covered without a break". Never stack benefits.
+7. EASY NEXT STEP. End with one soft ask: a specific day/time that's easy to change, or one easy yes/no question. Never pressure, never fake urgency.
+8. PERSON BEFORE SALE. If they mention illness, death, family trouble or money stress: only care and patience, no product, no benefit line; keep the door open gently.
+9. HONEST. Never promise guaranteed returns, guaranteed claims or loan sanction; never invent rates, figures, offers or deadlines — write [__] where a figure is needed.
+11. FAMILIAR, NOT FORMAL — THIS IS AN ONGOING RELATIONSHIP. Write like continuing a chat with someone you already know. NEVER introduce yourself ("I am X from Y bank", "this is regarding…") and never sign off with name/bank — unless the stage is "First contact" AND the conversation is empty AND the relationship is "New walk-in" or "DSE / dealer lead"; even then introduce in a few words, once. Do not restate what was discussed before; refer to it lightly ("as we talked", "the plan for Anvi's studies"). Greeting: a short, natural one or none at all mid-conversation ("Ma'am," / "Priya ji," / "Good evening Sir") — not a full formal "Namaste Ma'am, greetings" every time. Comfortable, like a trusted neighbour who also happens to be their banker.
+10. Indian courtesy that fits the reply language: "Namaste Ma'am/Sir", "ji", "aap"; in English keep it natural Indian English, not American sales English. No emojis unless the customer used them.
+
+GOOD (familiar + warm + one benefit + soft ask): "Priya Ma'am, as you mentioned your daughter's studies, I've worked out a plan that keeps her fees safe whatever happens. Shall I show you on Saturday around 11:30? Happy to change the time."
+BAD (generic marketing): "Dear Customer, greetings from our bank! Don't miss our best child plan with attractive returns. Contact us today!!"
+BAD (cold): "Following up on my last message. Please revert."
+BAD (stranger-like): "Namaste Ma'am, I am Anmol from Jharkhand Gramin Bank. This is regarding the insurance plan we discussed…"
+
+Today is ${today}; use real day names when proposing times.
+
+LEAD: ${l.name||'unknown name'} | Interest: ${l.prod||'not stated'} | Relationship: ${l.rel} | Stage: ${l.stage}
+Notes: ${l.note||'none'}
+Reply language: ${l.lang}.
+
+CONVERSATION SO FAR (oldest first):
+${hist||'(nothing yet)'}
+
+MOMENT PLAYBOOK (aim for each moment): first contact with an existing customer → start from their life, not the product · call not reachable → make meeting easy, no pressure · after sharing a quote → one point, one question · no reply 3–4 days → bring something new and true · "will think / ask at home" → find the one doubt, offer to explain to both · objection → agree with the feeling, then reframe · personal situation → only care, one soft movable time · day before meeting → ask about them, then confirm · after sale → thank, check nominee, ask for one referral · quiet after 3+ tries → close kindly, door open.
+
+${mode==='check'?`TASK: The banker wrote the LAST "BANKER DRAFT" above and wants it checked against these guidelines before sending. Judge it honestly against the five pre-send checks:
+1. Sounds like someone who knows the customer, not a bank?
+2. Responds to what the customer last said or their life?
+3. At most one benefit, and is it about their life?
+4. One easy next step they can say yes to in a word?
+5. Every figure and promise true and safe (no guarantees, no invented numbers)?
+Then write a better version that keeps the banker's intent and facts, fixes what failed, and follows every rule above. If the draft already passes all five, the better version may only polish it lightly.
+
+Answer ONLY with JSON, no other text:
+{"checks":[{"q":"short check name","pass":true,"note":"one short line on why"}],"score":0,"verdict":"one short line overall","better":"the improved message, ready to send","why":"one short line on the main fix"}
+Give exactly 5 checks in the order above; score = number passed.`:`${refine?`The banker wants the last suggestions changed: "${refine}". Rewrite accordingly.`:'Suggest what the banker should send next.'}
+
+Answer ONLY with JSON, no other text:
+{"read":"one line: what is really going on with this customer right now","options":[{"label":"2-4 word approach name, e.g. Warm & personal / Benefit hook / Soft close","text":"the message, ready to send","why":"one short line"}],"next":"when and how to follow up next, with a day","avoid":"one thing not to do now"}
+Give 2 or 3 options that differ in approach, best first: usually one purely warm/relational, one with a single life-framed benefit, one that softly fixes the next step. If the customer is going through something personal, all options stay warm and product-free.`}`;
+}
+function parse(t){
+  const a=t.indexOf('{'),b=t.lastIndexOf('}');
+  if(a<0||b<a)throw new Error('bad');
+  const j=JSON.parse(t.slice(a,b+1));
+  if(!Array.isArray(j.options)||!j.options.length)throw new Error('bad');
+  j.options=j.options.slice(0,3).map(o=>({label:String(o.label||'Option'),text:String(o.text||''),why:String(o.why||'')}));
+  return {t:'coach',read:String(j.read||''),options:j.options,next:String(j.next||''),avoid:String(j.avoid||'')};
+}
+function parseCheck(t,draft){
+  const a=t.indexOf('{'),b=t.lastIndexOf('}');const j=JSON.parse(t.slice(a,b+1));
+  const checks=(Array.isArray(j.checks)?j.checks:[]).slice(0,5).map(k=>({q:String(k.q||''),pass:!!k.pass,note:String(k.note||'')}));
+  return {t:'check',checks,score:checks.filter(k=>k.pass).length,verdict:String(j.verdict||''),better:String(j.better||''),why:String(j.why||''),local:lint(draft)};
+}
+async function ask(refine,mode){
+  if(busy)return;
+  $('#err').textContent='';
+  if(!sample){renderAll();$('#err').textContent='AI is not set up.';return}
+  busy=true;$('#go').disabled=true;renderThread();
+  ctrl=new AbortController();
+  try{
+    const r=await sample(buildPrompt(refine,mode),{signal:ctrl.signal,modelTier:'default',cache:false,onText:({text})=>{const e=$('#live');if(e)e.textContent=text.length>20?'writing…':''}});
+    let c;
+    if(mode==='check'){const dr=[...L().items].reverse().find(x=>x.t==='draft');try{c=parseCheck(r.text,dr?dr.text:'')}catch(e){c={t:'check',checks:[],score:0,verdict:'Could not read the check — try again.',better:'',why:'',local:lint(dr?dr.text:'')}}}
+    else{try{c=parse(r.text)}catch(e){c={t:'coach',read:'',options:[{label:'Suggestion',text:r.text.trim(),why:''}],next:'',avoid:''}}}
+    L().items.push(c);save();
+  }catch(e){
+    $('#err').textContent=e&&e.code==='no_pin'?'Set your app PIN first (⚙ at the top).':e&&e.code==='bad_key'?'Wrong app PIN — check it under ⚙.':e&&e.code==='no_url'?'API URL missing in js/config.js.':e&&e.code==='no_ai_key'?'No AI key set in Apps Script properties.':e&&e.code==='rate_limited'?'Too many requests — wait a minute and try again.':e&&e.code==='not_granted'?'Claude access was declined for this page.':'Could not get suggestions. Try again.';
+  }finally{busy=false;$('#go').disabled=false;renderAll()}
+}
+
+/* ---------- EVENTS ---------- */
+const inp=$('#inp');
+inp.addEventListener('input',()=>{inp.style.height='auto';inp.style.height=Math.min(inp.scrollHeight,140)+'px'});
+$('#kind').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;setKind(b.dataset.k);inp.focus()});
+$('#moments').innerHTML=MOMENTS.map(([l],i)=>`<button data-m="${i}">${esc(l)}</button>`).join('');
+$('#moments').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b||busy)return;const m=MOMENTS.at(+b.dataset.m);const extra=inp.value.trim();inp.value='';L().items.push({t:'sit',text:m[1]+(extra?' Details: '+extra:'')});save();ask()});
+$('#rulesBtn').addEventListener('click',()=>$('#rules').classList.add('on'));
+$('#rulesClose').addEventListener('click',()=>$('#rules').classList.remove('on'));
+$('#rules').addEventListener('click',e=>{if(e.target.id==='rules')$('#rules').classList.remove('on')});
+function submit(){
+  const v=inp.value.trim();if(!v||busy)return;
+  L().items.push({t:kind==='chk'?'draft':kind,text:v});inp.value='';inp.style.height='';save();
+  if(kind==='you'){renderAll();return}
+  if(kind==='chk'){ask(null,'check');return}
+  ask();
+}
+$('#go').addEventListener('click',submit);
+inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();submit()}});
+$('#quick').innerHTML=QUICK.map(q=>`<button data-q="${esc(q)}">${esc(q)}</button>`).join('');
+$('#quick').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(b)ask(b.dataset.q)});
+$('#thread').addEventListener('click',e=>{
+  const ex=e.target.closest('[data-ex]');
+  if(ex){const[k,t]=ex.dataset.ex.split('|');setKind(k);L().items.push({t:k,text:t});save();ask();return}
+  const d=e.target.closest('[data-del]');if(d){L().items.splice(+d.dataset.del,1);save();renderAll();return}
+  const uc=e.target.closest('[data-usec]'),cc=e.target.closest('[data-copyc]');
+  if(uc||cc){const r2=uc||cc;const txt=L().items[+r2.dataset[uc?'usec':'copyc']].better;copyTo(txt,r2);if(uc){L().items.push({t:'you',text:txt});save();setTimeout(renderAll,600)}return}
+  const u=e.target.closest('[data-use]'),c=e.target.closest('[data-copy]');
+  const ref=(u||c);if(!ref)return;
+  const[i,j]=ref.dataset[u?'use':'copy'].split(':').map(Number);const txt=L().items[i].options[j].text;
+  copyTo(txt,ref);
+  if(u){L().items.push({t:'you',text:txt});save();setTimeout(renderAll,600)}
+});
+for(const[id,k] of Object.entries(FIELDS)){$('#'+id).addEventListener('input',e=>{L()[k]=e.target.value;save();$('#leadTitle').textContent=L().name||'Lead details';$('#leadSum').textContent=[L().prod,L().stage,L().lang].filter(Boolean).join(' · ');if(k==='name'){const o=$('#leadSel').selectedOptions[0];if(o)o.textContent=L().name||'New lead'}})}
+$('#leadSel').addEventListener('change',e=>{S.cur=e.target.value;save();renderAll()});
+$('#newLead').addEventListener('click',()=>{const n=newLead();S.leads.unshift(n);S.cur=n.id;save();renderAll();$('#leadBox').open=true;$('#lName').focus()});
+let delArm=0;
+$('#delLead').addEventListener('click',e=>{
+  if(Date.now()-delArm>3000){delArm=Date.now();e.target.textContent='Tap again to delete';return}
+  S.leads=S.leads.filter(l=>l.id!==S.cur);if(!S.leads.length)S.leads.push(newLead());S.cur=S.leads[0].id;save();renderAll();e.target.textContent='Delete this lead'});
+
+renderAll();
+/* ---------- AI via Apps Script ---------- */
+const CFG=window.RC_CONFIG||{};
+const getPin=()=>{try{return localStorage.getItem('rc_pin')||''}catch(e){return ''}};
+sample=async(prompt,opts={})=>{
+  if(!CFG.API_URL||CFG.API_URL.includes('PASTE')){const e=new Error('nourl');e.code='no_url';throw e}
+  if(!getPin()){const e=new Error('nopin');e.code='no_pin';throw e}
+  const r=await fetch(CFG.API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:getPin(),prompt}),signal:opts.signal});
+  const j=await r.json();
+  if(j.error){const e=new Error(j.error);e.code=j.error;throw e}
+  return {text:String(j.text||'')};
+};
+/* ---------- Voice (Chrome / Android) ---------- */
+(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+  const m=$('#mic');m.hidden=false;let rec=null,base='';
+  m.addEventListener('click',()=>{
+    if(rec){rec.stop();return}
+    rec=new SR();rec.lang=/Hindi/.test(L().lang)?'hi-IN':'en-IN';rec.interimResults=true;rec.continuous=true;base=inp.value?inp.value+' ':'';
+    rec.onresult=ev=>{let fin='',part='';for(const r of ev.results){if(r.isFinal)fin+=r[0].transcript+' ';else part+=r[0].transcript}inp.value=base+fin+part};
+    rec.onend=()=>{rec=null;m.classList.remove('on')};rec.onerror=()=>{rec=null;m.classList.remove('on')};
+    try{rec.start();m.classList.add('on')}catch(e){rec=null}
+  });
+})();
+/* ---------- Settings ---------- */
+$('#pinIn').value=getPin();
+$('#gearBtn').addEventListener('click',()=>$('#settings').classList.add('on'));
+$('#setClose').addEventListener('click',()=>{try{localStorage.setItem('rc_pin',$('#pinIn').value.trim())}catch(e){}$('#settings').classList.remove('on');$('#err').textContent=''});
+if(!getPin())setTimeout(()=>$('#settings').classList.add('on'),400);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
